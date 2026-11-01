@@ -8,3 +8,7 @@ npm test
 ```
 
 Configuration comes from environment variables (RCON host and password, session secret, admin SteamID64). Nothing secret is stored in this repo.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
