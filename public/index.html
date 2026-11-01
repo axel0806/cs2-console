@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CS2 Server Console</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <div class="brand"><span class="brand-mark" aria-hidden="true"></span>CS2 Console</div>
+    <div id="user"></div>
+  </header>
+
+  <main>
+    <section id="login-panel" class="login" hidden>
+      <h1>Sign in</h1>
+      <p>Use the Steam account that has console access.</p>
+      <a class="button steam" href="/auth/steam/login">Sign in through Steam</a>
+    </section>
+
+    <section id="console-panel" hidden>
+      <div class="page-head">
+        <h1>Game server</h1>
+        <p class="muted">Check the server, restart it, or send RCON commands.</p>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Status</h2>
+          <button id="refresh">Refresh</button>
+        </div>
+        <div class="panel-body">
+          <dl id="status"><dt>Loading</dt><dd>…</dd></dl>
+          <div class="controls" style="margin-top: 1rem">
+            <button id="restart" class="danger">Restart server</button>
+            <span class="muted">Players are disconnected while it restarts.</span>
+          </div>
+          <p id="action-msg" class="muted" aria-live="polite"></p>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Server log</h2>
+          <div class="controls">
+            <label class="muted"><input type="checkbox" id="log-follow" checked> Follow</label>
+            <button id="log-clear" type="button">Clear</button>
+          </div>
+        </div>
+        <div class="panel-body">
+          <pre id="server-log" class="server-log" tabindex="0" aria-label="Game server log" aria-live="off"></pre>
+          <p id="log-msg" class="muted"></p>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>RCON</h2>
+        </div>
+        <div class="panel-body">
+          <form id="rcon-form">
+            <input id="command" type="text" placeholder="changelevel de_mirage" autocomplete="off" maxlength="200" required aria-label="RCON command">
+            <button type="submit" class="primary">Send</button>
+          </form>
+          <pre id="rcon-output" class="output"></pre>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Matches</h2>
+        </div>
+        <div class="panel-body">
+          <p class="muted">Create a MatchZy match, then load it on the server. Players are locked to their team when the match loads.</p>
+          <form id="match-form" class="match-form">
+            <label class="field">Title
+              <input id="m-title" type="text" maxlength="32" required>
+            </label>
+            <div class="teams">
+              <fieldset>
+                <legend>Team 1</legend>
+                <label class="field">Name <input id="m-team1-name" type="text" maxlength="32" required></label>
+                <label class="field">Players, one SteamID64 per line
+                  <textarea id="m-team1-players" rows="5" spellcheck="false" placeholder="76561198000000001 Name"></textarea>
+                </label>
+              </fieldset>
+              <fieldset>
+                <legend>Team 2</legend>
+                <label class="field">Name <input id="m-team2-name" type="text" maxlength="32" required></label>
+                <label class="field">Players, one SteamID64 per line
+                  <textarea id="m-team2-players" rows="5" spellcheck="false" placeholder="76561198000000002 Name"></textarea>
+                </label>
+              </fieldset>
+            </div>
+            <label class="field">Maps, separated by commas
+              <input id="m-maps" type="text" placeholder="de_mirage, de_inferno, de_nuke" spellcheck="false" required>
+            </label>
+            <div class="options">
+              <label class="field">Maps in the series
+                <select id="m-num-maps">
+                  <option value="1">1</option>
+                  <option value="3" selected>3</option>
+                  <option value="5">5</option>
+                </select>
+              </label>
+              <label class="field">Players per team
+                <input id="m-ppt" type="number" min="1" max="10" value="5">
+              </label>
+              <label class="field">Sides
+                <select id="m-side">
+                  <option value="standard">Standard</option>
+                  <option value="always_knife">Knife round every map</option>
+                  <option value="never_knife">No knife round</option>
+                </select>
+              </label>
+            </div>
+            <label class="check"><input id="m-clinch" type="checkbox" checked> Clinch the series</label>
+            <label class="check"><input id="m-skip" type="checkbox"> Skip veto and play the maps in order</label>
+            <div class="controls">
+              <button type="submit" class="primary">Create match</button>
+              <span id="match-msg" class="muted" aria-live="polite"></span>
+            </div>
+          </form>
+          <ul id="match-list" class="match-list"></ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

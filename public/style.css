@@ -1,0 +1,285 @@
+/* Console styles. Dark only. Colours are tokens so the layout stays in one place. */
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap');
+
+:root {
+  color-scheme: dark;
+  --canvas: #101317;
+  --surface: #171b21;
+  --ink: #e7eaf0;
+  --muted: #9aa3b2;
+  --line: #2a303a;
+  --accent: #f97316;
+  --accent-ink: #111418;
+  --danger: #f87171;
+  --ok: #4ade80;
+  --font-ui: 'IBM Plex Sans', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+}
+
+* { box-sizing: border-box; }
+
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 15px;
+  line-height: 1.5;
+  background: var(--canvas);
+  color: var(--ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 1.5rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-weight: 600;
+}
+.brand-mark {
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 4px;
+  background: var(--accent);
+}
+
+#user {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+main {
+  max-width: 960px;
+  margin: 2rem auto;
+  padding: 0 1.25rem;
+}
+
+.page-head {
+  margin-bottom: 1.5rem;
+}
+h1 {
+  font-size: 1.5rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  margin: 0 0 0.25rem;
+}
+h2 {
+  font-size: 1rem;
+  font-weight: 600;
+  margin: 0;
+}
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  margin-bottom: 1.25rem;
+}
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.9rem 1.25rem;
+  border-bottom: 1px solid var(--line);
+}
+.panel-body {
+  padding: 1rem 1.25rem 1.25rem;
+}
+
+/* Status rows: a definition list with a divider between each row. */
+dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  margin: 0;
+}
+dt, dd {
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--line);
+}
+dt:last-of-type, dd:last-of-type { border-bottom: 0; }
+dt { color: var(--muted); padding-right: 2rem; }
+dd { margin: 0; font-weight: 500; }
+
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.state::before {
+  content: '';
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.state.online::before { background: var(--ok); }
+.state.offline::before { background: var(--danger); }
+
+.controls, #rcon-form {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+button, .button {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.5rem 0.95rem;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-block;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+button:hover, .button:hover { background: var(--canvas); }
+
+button.primary, .button.steam {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+button.primary:hover, .button.steam:hover { filter: brightness(1.08); background: var(--accent); }
+
+button.danger {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+button.danger:hover { background: transparent; filter: none; }
+
+input[type="text"] {
+  flex: 1;
+  min-width: 200px;
+  background: var(--canvas);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.5rem 0.75rem;
+  font: inherit;
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+}
+input[type="text"]:focus { border-color: var(--accent); outline: none; }
+
+.output {
+  background: var(--canvas);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.8rem 0.9rem;
+  margin: 1rem 0 0;
+  min-height: 3rem;
+  max-height: 420px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+}
+
+.muted { color: var(--muted); font-size: 0.9rem; }
+
+.login {
+  max-width: 420px;
+  margin: 4rem auto;
+  padding: 1.75rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.login h1 { font-size: 1.25rem; }
+.login p { color: var(--muted); margin: 0 0 1.25rem; }
+
+@media (max-width: 600px) {
+  header { padding: 0.75rem 1rem; }
+  #user { font-size: 0.8rem; }
+  .panel-head, .panel-body { padding-left: 1rem; padding-right: 1rem; }
+}
+
+/* Matches */
+.match-form { display: grid; gap: 1rem; }
+.match-form .field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.match-form input:not([type="checkbox"]),
+.match-form select,
+.match-form textarea {
+  background: var(--canvas);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.5rem 0.7rem;
+  font: inherit;
+  font-family: var(--font-mono);
+  font-size: 0.88rem;
+}
+.match-form input:focus,
+.match-form select:focus,
+.match-form textarea:focus { border-color: var(--accent); outline: none; }
+.match-form input[type="checkbox"] { accent-color: var(--accent); }
+.teams { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+fieldset {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.8rem 1rem 1rem;
+  margin: 0;
+  display: grid;
+  gap: 0.8rem;
+}
+legend { font-weight: 600; padding: 0 0.3rem; }
+.options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
+.check { display: flex; align-items: center; gap: 0.5rem; }
+.match-list {
+  list-style: none;
+  padding: 0;
+  margin: 1.25rem 0 0;
+  border-top: 1px solid var(--line);
+}
+.match-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding: 0.8rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.match-list li.muted { padding: 0.8rem 0; }
+@media (max-width: 600px) {
+  .teams, .options { grid-template-columns: 1fr; }
+}
+
+.server-log {
+  height: 22rem;
+  margin: 0;
+  padding: 0.75rem;
+  overflow: auto;
+  border: 1px solid var(--line, #333);
+  border-radius: 6px;
+  font: 0.78rem/1.4 ui-monospace, 'IBM Plex Mono', monospace;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
