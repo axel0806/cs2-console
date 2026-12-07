@@ -5,7 +5,8 @@ import rateLimit from '@fastify/rate-limit';
 import { config } from './config';
 import { audit } from './audit';
 import { loginUrl, verifyReturn } from './steam';
-import { SESSION_COOKIE, SESSION_TTL_MS, createSessionToken, readCookie, verifySessionToken } from './session';
+import { SESSION_COOKIE, SESSION_REFRESH_THRESHOLD_MS, SESSION_TTL_MS, createSessionToken, readCookie, verifySessionToken } from './session';
+import { serverControl } from './serverControl';
 import { rconExec, parseStatus } from './rcon';
 import { validateCommand } from './commands';
 import { readLogChunk } from './consolelog';
@@ -25,20 +26,18 @@ const rconOpts = {
   timeoutMs: 5000,
 };
 
-/** SteamID64 of the signed-in user, or null. The allowlist is checked on every request. */
-function currentUser(cookieHeader: string | undefined): string | null {
+/** The allowlist is checked on every request, including for remembered sessions. */
+function currentSession(cookieHeader: string | undefined) {
   const token = readCookie(cookieHeader, SESSION_COOKIE);
-  const steamid = token ? verifySessionToken(token, config.sessionSecret) : null;
-  return steamid && config.allowedSteamIds.has(steamid) ? steamid : null;
+  const session = token ? verifySessionToken(token, config.sessionSecret) : null;
+  return session && config.allowedSteamIds.has(session.steamid) ? session : null;
 }
 
-const cookieAttrs = () =>
-  `Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_TTL_MS / 1000}${config.cookieSecure ? '; Secure' : ''}`;
+function sessionCookie(token: string, maxAge = SESSION_TTL_MS / 1000): string {
+  return `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${config.cookieSecure ? '; Secure' : ''}`;
+}
 
 const errorMessage = (err: unknown) => (err instanceof Error ? err.message : String(err));
-
-// Errors from rconExec that mean the server closed the connection while exiting, not that restart failed.
-const EXPECTED_ON_EXIT = ['RCON connection closed', 'RCON request timed out', 'ECONNRESET'];
 
 async function main() {
   const app = Fastify({ logger: true, trustProxy: true, bodyLimit: 4096 });
@@ -49,15 +48,19 @@ async function main() {
   // Every /api route requires a valid session for an allowlisted SteamID.
   app.addHook('onRequest', async (req, reply) => {
     if (!req.url.startsWith('/api/')) return;
-    const steamid = currentUser(req.headers.cookie);
-    if (!steamid) return reply.code(401).send({ error: 'Not signed in' });
+    reply.header('Cache-Control', 'no-store');
+    const session = currentSession(req.headers.cookie);
+    if (!session) return reply.code(401).send({ error: 'Not signed in' });
     if (req.method !== 'GET') {
       // Cross-site form posts send an Origin header that doesn't match ours.
       if (req.headers.origin && req.headers.origin !== config.publicUrl) {
         return reply.code(403).send({ error: 'Bad origin' });
       }
     }
-    req.steamid = steamid;
+    req.steamid = session.steamid;
+    if (session.expiresAt - Date.now() <= SESSION_REFRESH_THRESHOLD_MS) {
+      reply.header('Set-Cookie', sessionCookie(createSessionToken(session.steamid, config.sessionSecret)));
+    }
   });
 
   app.get('/auth/steam/login', async (_req, reply) => {
@@ -78,23 +81,26 @@ async function main() {
     const token = createSessionToken(steamid, config.sessionSecret);
     await audit(config.auditLogPath, { action: 'login', steamid, ip: req.ip });
     return reply
-      .header('Set-Cookie', `${SESSION_COOKIE}=${token}; ${cookieAttrs()}`)
+      .header('Set-Cookie', sessionCookie(token))
       .redirect('/');
   });
 
   app.post('/auth/logout', async (req, reply) => {
-    const steamid = currentUser(req.headers.cookie);
-    if (steamid) await audit(config.auditLogPath, { action: 'logout', steamid, ip: req.ip });
-    return reply.header('Set-Cookie', `${SESSION_COOKIE}=; ${cookieAttrs()}; Max-Age=0`).send({ ok: true });
+    const session = currentSession(req.headers.cookie);
+    if (session) await audit(config.auditLogPath, { action: 'logout', steamid: session.steamid, ip: req.ip });
+    return reply.header('Set-Cookie', sessionCookie('', 0)).send({ ok: true });
   });
 
   app.get('/api/me', async (req) => ({ steamid: req.steamid }));
 
   app.get('/api/status', async () => {
-    const rcon = await rconExec('status', rconOpts)
+    const server = await serverControl(config.serverControlSocket, 'status')
+      .catch((err) => ({ state: undefined, busy: false, error: errorMessage(err) }));
+    const isStopped = server.state === 'exited' || server.state === 'created' || server.state === 'missing';
+    const rcon = isStopped ? { online: false } : await rconExec('status', rconOpts)
       .then((text) => ({ online: true, ...parseStatus(text) }))
       .catch((err) => ({ online: false, error: errorMessage(err) }));
-    return { rcon };
+    return { server, rcon };
   });
 
   app.post<{ Body: { command?: unknown } }>('/api/rcon', async (req, reply) => {
@@ -122,19 +128,18 @@ async function main() {
     }
   });
 
-  // Restart = RCON `quit`. The server exits, and the compose restart policy starts it again.
-  // The server drops the RCON connection as it exits, so a closed or reset socket counts as success.
-  app.post('/api/server/restart', async (req, reply) => {
-    await audit(config.auditLogPath, { action: 'server_restart', steamid: req.steamid, ip: req.ip });
-    try {
-      await rconExec('quit', rconOpts);
-      return { ok: true };
-    } catch (err) {
-      const msg = errorMessage(err);
-      if (EXPECTED_ON_EXIT.some((m) => msg.includes(m))) return { ok: true };
-      return reply.code(502).send({ error: msg });
-    }
-  });
+  for (const action of ['start', 'stop', 'restart'] as const) {
+    app.post(`/api/server/${action}`, async (req, reply) => {
+      await audit(config.auditLogPath, { action: `server_${action}`, steamid: req.steamid, ip: req.ip });
+      try {
+        const result = await serverControl(config.serverControlSocket, action);
+        if (result.ok) return { ok: true };
+        return reply.code(result.busy ? 409 : 502).send({ error: result.error ?? 'Server action failed' });
+      } catch (err) {
+        return reply.code(502).send({ error: errorMessage(err) });
+      }
+    });
+  }
 
   // Matches. The list hides tokens. Loading sends MatchZy the URL and the token as a header.
   const matches = new MatchStore(config.matchesPath);

@@ -34,6 +34,7 @@ export const config = {
   rconHost: process.env.RCON_HOST ?? 'cs2-server',
   rconPort: Number(process.env.RCON_PORT ?? 27015),
   rconPassword: required('RCON_PASSWORD'),
+  serverControlSocket: process.env.SERVER_CONTROL_SOCKET ?? '/cs2-control/control.sock',
   auditLogPath: process.env.AUDIT_LOG ?? '/data/audit.log',
   matchesPath: process.env.MATCHES_FILE ?? '/data/matches.json',
   // The game server's console log, from the cs2-data volume mounted read-only.

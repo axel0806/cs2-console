@@ -4,7 +4,7 @@ const $ = (id) => document.getElementById(id);
 async function api(path, options = {}) {
   const res = await fetch(path, {
     credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json' },
+    ...(options.body === undefined ? {} : { headers: { 'Content-Type': 'application/json' } }),
     ...options,
   });
   const data = await res.json().catch(() => ({}));
@@ -20,34 +20,66 @@ function row(dl, label, value) {
   dl.append(dt, dd);
 }
 
+const actions = ['start', 'stop', 'restart'];
+let server;
+let actionPending = false;
+let statusTimer;
+let statusRequest = 0;
+
+function updateControls() {
+  const enabled = server && !server.error && !server.busy && !actionPending;
+  $('start').disabled = !(enabled && ['created', 'exited'].includes(server.state));
+  $('stop').disabled = !(enabled && server.state === 'running');
+  $('restart').disabled = $('stop').disabled;
+}
+
 async function refreshStatus() {
+  clearTimeout(statusTimer);
+  const request = ++statusRequest;
   const dl = $('status');
-  dl.replaceChildren();
   try {
-    const { rcon } = await api('/api/status');
-    row(dl, 'Game server', rcon.online ? 'online' : 'offline or restarting');
+    const current = await api('/api/status');
+    if (request !== statusRequest) return;
+    const { rcon } = current;
+    server = current.server;
+    const starting = server.state === 'running' && !rcon.online;
+    const label = rcon.online ? 'Online' : (starting ? 'Starting or unavailable' : 'Offline');
+    dl.replaceChildren();
+    row(dl, 'Game server', label);
     dl.lastElementChild.classList.add('state', rcon.online ? 'online' : 'offline');
     if (rcon.online) {
       row(dl, 'Hostname', rcon.hostname);
       row(dl, 'Map', rcon.map);
       row(dl, 'Players', rcon.players);
     }
+    if (server.error) row(dl, 'Controls', server.error);
+    if (server.state === 'missing') row(dl, 'Controls', 'The CS2 container is missing.');
+    if (starting || server.busy) statusTimer = setTimeout(refreshStatus, 5000);
   } catch (err) {
+    if (request !== statusRequest) return;
+    server = undefined;
+    dl.replaceChildren();
     row(dl, 'Error', err.message);
   }
+  updateControls();
 }
 
-async function restartServer() {
-  if (!confirm('Restart the game server? Players will be disconnected.')) return;
+async function changeServerState(action) {
+  const label = action[0].toUpperCase() + action.slice(1);
+  if (action !== 'start' && !confirm(`${label} the game server? Players will be disconnected.`)) return;
+  actionPending = true;
+  updateControls();
   const msg = $('action-msg');
-  msg.textContent = 'Restarting…';
+  msg.textContent = { start: 'Starting…', stop: 'Stopping…', restart: 'Restarting…' }[action];
   try {
-    await api('/api/server/restart', { method: 'POST' });
-    msg.textContent = 'Restart sent. The server will be back in a minute or two.';
+    await api(`/api/server/${action}`, { method: 'POST' });
+    msg.textContent = action === 'stop' ? 'Server stopped.' : 'Startup requested. Check the server log for progress.';
   } catch (err) {
-    msg.textContent = `Restart failed: ${err.message}`;
+    msg.textContent = `${label} failed: ${err.message}`;
+  } finally {
+    actionPending = false;
+    await refreshStatus();
   }
-  setTimeout(refreshStatus, 5000);
 }
 
 $('rcon-form').addEventListener('submit', async (event) => {
@@ -64,7 +96,9 @@ $('rcon-form').addEventListener('submit', async (event) => {
   }
 });
 
-$('restart').addEventListener('click', restartServer);
+for (const action of actions) {
+  $(action).addEventListener('click', () => changeServerState(action));
+}
 $('refresh').addEventListener('click', refreshStatus);
 
 // Matches. Every element is built with createElement and textContent, as elsewhere in this file.

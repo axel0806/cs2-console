@@ -2,7 +2,9 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
 export const SESSION_COOKIE = 'cs2sid';
-export const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+export const SESSION_TTL_MS = 30 * DAY_MS;
+export const SESSION_REFRESH_THRESHOLD_MS = SESSION_TTL_MS - DAY_MS;
 
 function sign(payload: string, secret: string): string {
   return createHmac('sha256', secret).update(payload).digest('base64url');
@@ -13,8 +15,8 @@ export function createSessionToken(steamid: string, secret: string, now = Date.n
   return `${payload}.${sign(payload, secret)}`;
 }
 
-/** Returns the SteamID64 in a valid, unexpired token, or null. */
-export function verifySessionToken(token: string, secret: string, now = Date.now()): string | null {
+/** Returns the SteamID64 and expiration of a valid session. */
+export function verifySessionToken(token: string, secret: string, now = Date.now()): { steamid: string; expiresAt: number } | null {
   const dot = token.indexOf('.');
   if (dot < 0) return null;
   const payload = token.slice(0, dot);
@@ -25,8 +27,8 @@ export function verifySessionToken(token: string, secret: string, now = Date.now
 
   try {
     const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
-    if (typeof data.sid !== 'string' || typeof data.exp !== 'number' || data.exp < now) return null;
-    return data.sid;
+    if (typeof data.sid !== 'string' || !Number.isSafeInteger(data.exp) || data.exp <= now) return null;
+    return { steamid: data.sid, expiresAt: data.exp };
   } catch {
     return null;
   }

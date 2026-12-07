@@ -6,8 +6,11 @@ const SECRET = 'x'.repeat(32);
 const SID = '76561198000000000';
 
 test('valid token round-trips to the SteamID', () => {
-  const token = createSessionToken(SID, SECRET);
-  assert.equal(verifySessionToken(token, SECRET), SID);
+  const now = Date.now();
+  const token = createSessionToken(SID, SECRET, now);
+  const expiresAt = now + 30 * 24 * 60 * 60 * 1000;
+  assert.deepEqual(verifySessionToken(token, SECRET, expiresAt - 1), { steamid: SID, expiresAt });
+  assert.equal(verifySessionToken(token, SECRET, expiresAt), null);
 });
 
 test('token signed with another secret is rejected', () => {
@@ -23,7 +26,7 @@ test('tampered payload is rejected', () => {
 });
 
 test('expired token is rejected', () => {
-  const past = Date.now() - 9 * 60 * 60 * 1000;
+  const past = Date.now() - 31 * 24 * 60 * 60 * 1000;
   const token = createSessionToken(SID, SECRET, past);
   assert.equal(verifySessionToken(token, SECRET), null);
 });
