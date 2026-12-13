@@ -4,75 +4,115 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>CS2 Server Console</title>
+  <meta name="theme-color" content="#101113">
+  <link rel="icon" href="/assets/mark.svg">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <header>
-    <div class="brand"><span class="brand-mark" aria-hidden="true"></span>CS2 Console</div>
-    <div id="user"></div>
+  <header id="workspace-header" hidden>
+    <div class="topbar">
+      <div class="brand"><img src="/assets/mark.svg" alt="" width="30" height="30">CS2 Console</div>
+      <nav id="navigation" aria-label="Workspace">
+        <a href="#console"><svg aria-hidden="true"><use href="/assets/icons.svg#terminal"/></svg>Console</a>
+        <a href="#matches"><svg aria-hidden="true"><use href="/assets/icons.svg#trophy"/></svg>Matches</a>
+      </nav>
+      <div id="user">
+        <span class="account"><svg aria-hidden="true"><use href="/assets/icons.svg#steam"/></svg><span id="steam-id"></span></span>
+        <button id="logout" class="quiet"><svg aria-hidden="true"><use href="/assets/icons.svg#log-out"/></svg>Sign out</button>
+      </div>
+    </div>
   </header>
+
+  <dialog id="access" aria-labelledby="access-title">
+    <form method="dialog">
+      <div class="panel-head">
+        <h2 id="access-title">Getting access</h2>
+        <button class="quiet" aria-label="Close"><svg aria-hidden="true"><use href="/assets/icons.svg#x"/></svg></button>
+      </div>
+      <div class="panel-body">
+        <p>Ask the server administrator to add your 17-digit SteamID64 to the console’s access list.</p>
+        <p>Already have access? Check that you’re signed in to the right account on Steam, then try again.</p>
+      </div>
+    </form>
+  </dialog>
 
   <main>
     <section id="login-panel" class="login" hidden>
-      <h1>Sign in</h1>
-      <p>Use the Steam account that has console access.</p>
-      <a class="button steam" href="/auth/steam/login">Sign in through Steam</a>
+      <div class="panel">
+        <img src="/assets/mark.svg" alt="" width="42" height="42">
+        <h1>CS2 Console</h1>
+        <p class="muted">Sign in to manage your game server.</p>
+        <a class="button primary steam" href="/auth/steam/login">
+          <svg aria-hidden="true"><use href="/assets/icons.svg#steam"/></svg>
+          Sign in with Steam
+        </a>
+        <button id="help" class="quiet">Need access?</button>
+      </div>
     </section>
 
+    <p id="session-msg" role="alert"></p>
     <section id="console-panel" hidden>
-      <div class="page-head">
-        <h1>Game server</h1>
-      </div>
-
-      <div class="panel">
-        <div class="panel-head">
-          <h2>Status</h2>
-          <button id="refresh">Refresh</button>
-        </div>
-        <div class="panel-body">
-          <dl id="status"><dt>Loading</dt><dd>…</dd></dl>
-          <div class="controls" style="margin-top: 1rem">
-            <button id="start" type="button" class="primary" disabled>Start server</button>
-            <button id="stop" type="button" class="danger" disabled>Stop server</button>
-            <button id="restart" type="button" disabled>Restart server</button>
-          </div>
-          <p id="action-msg" class="muted" aria-live="polite"></p>
-        </div>
-      </div>
-
-      <div class="panel">
-        <div class="panel-head">
-          <h2>Server log</h2>
+      <div class="overview">
+        <div class="server-info">
           <div class="controls">
-            <label class="muted"><input type="checkbox" id="log-follow" checked> Follow</label>
-            <button id="log-clear" type="button">Clear</button>
+            <h1 id="hostname">Game server</h1>
+            <span class="state" id="state" role="status">Checking status…</span>
+          </div>
+          <dl id="status" hidden>
+            <dt><svg aria-hidden="true"><use href="/assets/icons.svg#map"/></svg>Map</dt>
+            <dd id="map"></dd>
+            <dt><svg aria-hidden="true"><use href="/assets/icons.svg#users"/></svg>Players</dt>
+            <dd id="players"></dd>
+          </dl>
+        </div>
+        <div class="controls server-actions">
+          <button id="refresh" class="quiet" aria-label="Refresh status" title="Refresh status"><svg aria-hidden="true"><use href="/assets/icons.svg#refresh-cw"/></svg></button>
+          <button id="start" class="primary" disabled><svg aria-hidden="true"><use href="/assets/icons.svg#play"/></svg>Start</button>
+          <button id="restart" disabled><svg aria-hidden="true"><use href="/assets/icons.svg#rotate-cw"/></svg>Restart</button>
+          <button id="stop" class="danger" disabled><svg aria-hidden="true"><use href="/assets/icons.svg#square"/></svg>Stop</button>
+        </div>
+        <p id="control-error" role="alert"></p>
+        <p id="action-msg" class="muted" aria-live="polite"></p>
+      </div>
+
+      <div class="panel terminal">
+        <div class="panel-head">
+          <h2><svg aria-hidden="true"><use href="/assets/icons.svg#scroll-text"/></svg>Server log</h2>
+          <div class="controls">
+            <label class="check"><input type="checkbox" id="log-follow" checked> Follow</label>
+            <button id="log-clear" class="quiet"><svg aria-hidden="true"><use href="/assets/icons.svg#trash-2"/></svg>Clear</button>
           </div>
         </div>
-        <div class="panel-body">
+        <div class="log-wrap">
           <pre id="server-log" class="server-log" tabindex="0" aria-label="Game server log" aria-live="off"></pre>
           <p id="log-msg" class="muted"></p>
         </div>
-      </div>
-
-      <div class="panel">
-        <div class="panel-head">
-          <h2>RCON</h2>
-        </div>
         <div class="panel-body">
           <form id="rcon-form">
-            <input id="command" type="text" placeholder="changelevel de_mirage" autocomplete="off" maxlength="200" required aria-label="RCON command">
-            <button type="submit" class="primary">Send</button>
+            <label for="command"><svg aria-hidden="true"><use href="/assets/icons.svg#terminal"/></svg>RCON</label>
+            <input id="command" type="text" placeholder="e.g. status" autocomplete="off" spellcheck="false" maxlength="200" required aria-label="RCON command">
+            <button type="submit" class="primary">Send<svg aria-hidden="true"><use href="/assets/icons.svg#corner-down-left"/></svg></button>
           </form>
-          <pre id="rcon-output" class="output"></pre>
+          <pre id="rcon-output" class="output" aria-live="polite"></pre>
         </div>
       </div>
+    </section>
 
+    <section id="matches-panel" hidden>
+      <h1>Matches</h1>
       <div class="panel">
         <div class="panel-head">
-          <h2>Matches</h2>
+          <h2><svg aria-hidden="true"><use href="/assets/icons.svg#trophy"/></svg>Saved matches</h2>
+        </div>
+        <ul id="match-list" class="match-list"></ul>
+        <p id="match-msg" class="muted" aria-live="polite"></p>
+      </div>
+      <div class="panel">
+        <div class="panel-head">
+          <h2><svg aria-hidden="true"><use href="/assets/icons.svg#plus"/></svg>New match</h2>
         </div>
         <div class="panel-body">
-          <p class="muted">Create a MatchZy match, then load it on the server. Players are locked to their team when the match loads.</p>
+          <p class="muted">Loading a MatchZy match locks players to their assigned team.</p>
           <form id="match-form" class="match-form">
             <label class="field">Title
               <input id="m-title" type="text" maxlength="32" required>
@@ -119,10 +159,9 @@
             <label class="check"><input id="m-skip" type="checkbox"> Skip veto and play the maps in order</label>
             <div class="controls">
               <button type="submit" class="primary">Create match</button>
-              <span id="match-msg" class="muted" aria-live="polite"></span>
+              <span id="create-msg" class="muted" aria-live="polite"></span>
             </div>
           </form>
-          <ul id="match-list" class="match-list"></ul>
         </div>
       </div>
     </section>

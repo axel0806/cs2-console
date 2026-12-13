@@ -12,14 +12,6 @@ async function api(path, options = {}) {
   return data;
 }
 
-function row(dl, label, value) {
-  const dt = document.createElement('dt');
-  dt.textContent = label;
-  const dd = document.createElement('dd');
-  dd.textContent = value ?? '–';
-  dl.append(dt, dd);
-}
-
 const actions = ['start', 'stop', 'restart'];
 let server;
 let actionPending = false;
@@ -36,7 +28,7 @@ function updateControls() {
 async function refreshStatus() {
   clearTimeout(statusTimer);
   const request = ++statusRequest;
-  const dl = $('status');
+  $('refresh').disabled = true;
   try {
     const current = await api('/api/status');
     if (request !== statusRequest) return;
@@ -44,23 +36,24 @@ async function refreshStatus() {
     server = current.server;
     const starting = server.state === 'running' && !rcon.online;
     const label = rcon.online ? 'Online' : (starting ? 'Starting or unavailable' : 'Offline');
-    dl.replaceChildren();
-    row(dl, 'Game server', label);
-    dl.lastElementChild.classList.add('state', rcon.online ? 'online' : 'offline');
-    if (rcon.online) {
-      row(dl, 'Hostname', rcon.hostname);
-      row(dl, 'Map', rcon.map);
-      row(dl, 'Players', rcon.players);
-    }
-    if (server.error) row(dl, 'Controls', server.error);
-    if (server.state === 'missing') row(dl, 'Controls', 'The CS2 container is missing.');
+    $('state').textContent = label;
+    $('state').className = 'state ' + (rcon.online ? 'online' : starting ? 'starting' : 'offline');
+    $('hostname').textContent = rcon.hostname || 'Game server';
+    $('status').hidden = !rcon.online;
+    $('map').textContent = rcon.map || '–';
+    $('players').textContent = rcon.players || '–';
+    $('control-error').textContent = server.error || (server.state === 'missing' ? 'The CS2 container is missing.' : '');
     if (starting || server.busy) statusTimer = setTimeout(refreshStatus, 5000);
   } catch (err) {
     if (request !== statusRequest) return;
     server = undefined;
-    dl.replaceChildren();
-    row(dl, 'Error', err.message);
+    $('state').textContent = 'Status unavailable';
+    $('state').className = 'state offline';
+    $('hostname').textContent = 'Game server';
+    $('status').hidden = true;
+    $('control-error').textContent = err.message;
   }
+  $('refresh').disabled = false;
   updateControls();
 }
 
@@ -85,6 +78,10 @@ async function changeServerState(action) {
 $('rcon-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   const out = $('rcon-output');
+  const send = event.submitter || $('rcon-form').querySelector('button');
+  if (send.disabled) return;
+  send.disabled = true;
+  out.textContent = 'Sending…';
   try {
     const { output } = await api('/api/rcon', {
       method: 'POST',
@@ -93,6 +90,8 @@ $('rcon-form').addEventListener('submit', async (event) => {
     out.textContent = output || '(no output)';
   } catch (err) {
     out.textContent = `Error: ${err.message}`;
+  } finally {
+    send.disabled = false;
   }
 });
 
@@ -184,7 +183,10 @@ function matchFormBody() {
 
 $('match-form').addEventListener('submit', async (event) => {
   event.preventDefault();
-  const msg = $('match-msg');
+  const msg = $('create-msg');
+  const submit = $('match-form').querySelector('button');
+  if (submit.disabled) return;
+  submit.disabled = true;
   msg.textContent = 'Creating…';
   try {
     const { match } = await api('/api/matches', { method: 'POST', body: JSON.stringify(matchFormBody()) });
@@ -193,9 +195,12 @@ $('match-form').addEventListener('submit', async (event) => {
     $('m-num-maps').value = '3';
     $('m-ppt').value = '5';
     $('m-clinch').checked = true;
-    loadMatches();
+    $('match-msg').textContent = '';
+    await loadMatches();
   } catch (err) {
     msg.textContent = `Not created: ${err.message}`;
+  } finally {
+    submit.disabled = false;
   }
 });
 
@@ -218,6 +223,7 @@ async function deleteMatch(match) {
   if (!confirm(`Delete "${match.title}"? Its link stops working for MatchZy.`)) return;
   try {
     await api(`/api/matches/${match.id}`, { method: 'DELETE' });
+    $('match-msg').textContent = `Deleted "${match.title}".`;
     loadMatches();
   } catch (err) {
     $('match-msg').textContent = `Delete failed: ${err.message}`;
@@ -241,7 +247,7 @@ async function pollLog() {
       view.append(document.createTextNode(chunk.text));
       const lines = view.textContent.split('\n');
       if (lines.length > MAX_LOG_LINES) view.textContent = lines.slice(-MAX_LOG_LINES).join('\n');
-      if ($('log-follow').checked) view.scrollTop = view.scrollHeight;
+      followLog();
     } else if (logOffset === 0 && !view.textContent) {
       $('log-msg').textContent = 'No log yet. It appears after the game server restarts with logging on.';
     }
@@ -252,23 +258,47 @@ async function pollLog() {
 }
 
 $('log-clear').addEventListener('click', () => $('server-log').replaceChildren());
+$('log-follow').addEventListener('change', followLog);
+
+function followLog() {
+  if ($('log-follow').checked) $('server-log').scrollTop = $('server-log').scrollHeight;
+}
+
+function showWorkspace() {
+  const matches = location.hash === '#matches';
+  $('matches-panel').hidden = !matches;
+  $('console-panel').hidden = matches;
+  for (const link of $('navigation').children) {
+    if (link.hash === (matches ? '#matches' : '#console')) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
+  if (!matches) followLog();
+}
+
+$('help').addEventListener('click', () => $('access').showModal());
+$('logout').addEventListener('click', async () => {
+  $('logout').disabled = true;
+  try {
+    await api('/auth/logout', { method: 'POST' });
+    location.reload();
+  } catch (err) {
+    $('session-msg').textContent = `Sign out failed: ${err.message}`;
+    $('logout').disabled = false;
+  }
+});
 
 (async function init() {
   try {
     const { steamid } = await api('/api/me');
-    $('user').textContent = `Signed in as ${steamid}`;
-    const logout = document.createElement('button');
-    logout.textContent = 'Sign out';
-    logout.addEventListener('click', async () => {
-      await api('/auth/logout', { method: 'POST' });
-      location.reload();
-    });
-    $('user').append(logout);
-    $('console-panel').hidden = false;
-    refreshStatus();
-    loadMatches();
-    pollLog();
+    $('steam-id').textContent = steamid;
   } catch {
     $('login-panel').hidden = false;
+    return;
   }
+  $('workspace-header').hidden = false;
+  window.addEventListener('hashchange', showWorkspace);
+  showWorkspace();
+  refreshStatus();
+  loadMatches();
+  pollLog();
 })();
